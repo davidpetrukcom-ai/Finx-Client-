@@ -569,7 +569,7 @@ impl Mod for Waypoints {
                     }
                 }
             }
-            B_DELETE => {
+                        B_DELETE => {
                 if let Some(i) = self.sel {
                     if (i as usize) < self.wps.len() {
                         self.wps.remove(i as usize);
@@ -577,4 +577,12 @@ impl Mod for Waypoints {
                         self.save();
                         self.shown.clear();
                     }
-          
+                }
+            }
+            _ => return,
+        }
+        self.open_view();
+    }
+}
+
+horizon_mod_sdk::export_mod!(Waypoints);
