@@ -1,0 +1,19 @@
+[package]
+name = "finx-client"
+version = "1.0.0"
+edition = "2024"
+license-file = "LICENSE.txt"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+horizon-mod-sdk = { git = "https://github.com/WandersTest3/Pojarush_Test3-Mods" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+[workspace]

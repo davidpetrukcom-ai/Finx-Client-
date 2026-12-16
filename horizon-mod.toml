@@ -1,0 +1,11 @@
+id = "finx_client"
+name = "Dass Finx Client"
+version = "1.0.0"
+description = "M: Shader an/aus, doppelt M: Shader-Liste. X und dann I/Y/U: Schnellauswahl. Dazu Koordinaten und Waypoints."
+authors = ["David"]
+api = "0.1"
+side = "client"
+capabilities = ["game-read", "hud", "ui", "input", "render", "storage"]
+experimental = ["ui", "input", "render"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
