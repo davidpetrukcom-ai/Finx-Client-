@@ -1,7 +1,7 @@
 id = "finx_client"
 name = "Dass Finx Client"
-version = "1.0.0"
-description = "M: Shader an/aus, doppelt M: Shader-Liste. X und dann I/Y/U: Schnellauswahl. Dazu Koordinaten und Waypoints."
+version = "1.1.0"
+description = "M: Shader an/aus, doppelt M: Shader-Liste des Spiels. X: Schnellmenü mit 4 frei belegbaren Plätzen."
 authors = ["David"]
 api = "0.1"
 side = "client"
