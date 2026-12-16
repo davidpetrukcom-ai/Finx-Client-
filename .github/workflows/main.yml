@@ -1,0 +1,25 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Mod-Tool holen
+        run: git clone --depth 1 https://github.com/WandersTest3/Pojarush_Test3 /tmp/launcher
+      - name: Mod-Tool bauen
+        run: cargo install --path /tmp/launcher/horizon/crates/cargo-horizon-mod
+      - name: Mod bauen
+        run: cargo horizon-mod build
+      - name: Mod prüfen
+        continue-on-error: true
+        run: cargo horizon-mod check target/horizon-mod/finx_client.hmod
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finx_client
+          path: target/horizon-mod/*.hmod
