@@ -381,4 +381,200 @@ impl Waypoints {
                 }
                 let dx = w.x as f64 + 0.5 - p.x;
                 let dz = w.z as f64 + 0.5 - p.z;
-                let dist = (dx * dx
+                let dist = (dx * dx + dz * dz).sqrt();
+                let target = (-dx).atan2(dz).to_degrees();
+                let rel = (target - p.yaw as f64 + 540.0).rem_euclid(360.0) - 180.0;
+                lines.push((format!("{} {} {}m", w.name, arrow(rel), dist.round() as i64), COLORS[i % COLORS.len()]));
+                let cx = w.x as f64 + 0.5;
+                let cz = w.z as f64 + 0.5;
+                beams.push(WorldShape::Cuboid(WorldBox {
+                    min: WorldPos { x: cx - 0.3, y: w.y as f64, z: cz - 0.3 },
+                    max: WorldPos { x: cx + 0.3, y: w.y as f64 + 300.0, z: cz + 0.3 },
+                    color: 0xFF000000 | COLORS[i % COLORS.len()],
+                    width: 3.0,
+                }));
+                n += 1;
+            }
+        }
+        if lines == self.shown {
+            return;
+        }
+        self.shown = lines.clone();
+        render::set_world_shapes(&[], &beams);
+        if lines.is_empty() {
+            hud::clear();
+            return;
+        }
+        let out: Vec<Line> = lines.into_iter().map(|(text, color)| Line { text, color }).collect();
+        hud::set_panel(Corner::TopLeft, &out);
+    }
+}
+
+impl Mod for Waypoints {
+    fn init() -> Result<(Self, Registration), String> {
+        input::register_key(K_SHADER, "Shader an/aus (doppelt: Shader-Liste)", "key.keyboard.m")?;
+        input::register_key(K_MENU, "Schnellmenü", "key.keyboard.x")?;
+        let (wps, coords) = load();
+        let last_pack = storage::get(SHADER_FILE).and_then(|v| String::from_utf8(v).ok()).unwrap_or_default();
+        Ok((
+            Waypoints {
+                wps,
+                coords,
+                sel: None,
+                shown: Vec::new(),
+                ticks: 0,
+                view: View::Quick,
+                last_pack,
+                pending_m: None,
+                msg: None,
+                slots: load_slots(),
+                note: String::new(),
+            },
+            Registration::new().command("wp").on_tick(),
+        ))
+    }
+
+    fn tick(&mut self, _tick: u64) {
+        self.ticks += 1;
+        let mut changed = false;
+        for event in input::poll() {
+            let Event::KeyDown(name) = event else {
+                continue;
+            };
+            match name.as_str() {
+                K_SHADER => match self.pending_m {
+                    Some(t) if self.ticks - t <= DOUBLE_TICKS => {
+                        self.pending_m = None;
+                        ui::open_shader_packs();
+                    }
+                    _ => self.pending_m = Some(self.ticks),
+                },
+                K_MENU => {
+                    self.view = View::Quick;
+                    self.note.clear();
+                    self.open_view();
+                }
+                _ => {}
+            }
+        }
+        if let Some(t) = self.pending_m {
+            if self.ticks - t > DOUBLE_TICKS {
+                self.pending_m = None;
+                let text = self.toggle_shader();
+                self.say(text);
+                changed = true;
+            }
+        }
+        if changed || self.ticks % 5 == 0 {
+            self.refresh();
+        }
+    }
+
+    fn command(&mut self, _name: &str, args: &str) -> Result<Option<String>, String> {
+        let args = args.trim();
+        let (sub, rest) = match args.split_once(' ') {
+            Some((a, b)) => (a, b.trim()),
+            None => (args, ""),
+        };
+        match sub {
+            "" | "menu" => {
+                self.view = View::Quick;
+                self.note.clear();
+                self.open_view();
+                Ok(None)
+            }
+            "shader" => {
+                ui::open_shader_packs();
+                Ok(None)
+            }
+            "add" => {
+                let name = if rest.is_empty() { None } else { Some(rest) };
+                let n = self.add_here(name)?;
+                Ok(Some(format!("Waypoint '{n}' gesetzt")))
+            }
+            "del" => {
+                let i = self.find(rest).ok_or_else(|| "Waypoint nicht gefunden".to_string())?;
+                let w = self.wps.remove(i);
+                self.sel = None;
+                self.save();
+                self.shown.clear();
+                Ok(Some(format!("Waypoint '{}' gelöscht", w.name)))
+            }
+            "toggle" => {
+                let i = self.find(rest).ok_or_else(|| "Waypoint nicht gefunden".to_string())?;
+                self.wps[i].on = !self.wps[i].on;
+                let on = self.wps[i].on;
+                self.save();
+                self.shown.clear();
+                Ok(Some(format!("'{}': {}", self.wps[i].name, if on { "an" } else { "aus" })))
+            }
+            "coords" => {
+                self.coords = !self.coords;
+                self.save();
+                self.shown.clear();
+                Ok(Some(format!("Koordinaten: {}", if self.coords { "an" } else { "aus" })))
+            }
+            "list" => {
+                if self.wps.is_empty() {
+                    return Ok(Some("Keine Waypoints".to_string()));
+                }
+                let names: Vec<String> = self.wps.iter().map(|w| w.name.clone()).collect();
+                Ok(Some(names.join(", ")))
+            }
+            _ => Err("Use /wp, /wp shader, /wp add [name], /wp del <name>, /wp toggle <name>, /wp coords, /wp list".to_string()),
+        }
+    }
+
+    fn ui_select(&mut self, id: u32, row: u32) {
+        match id {
+            1..=4 => {
+                let a = self.slots[(id - 1) as usize];
+                let (text, opened) = self.run_action(a);
+                if opened {
+                    return;
+                }
+                self.note = text.clone();
+                if !text.is_empty() {
+                    self.say(text);
+                }
+            }
+            ID_ASSIGN => self.view = View::AssignSlot,
+            10..=13 => self.view = View::AssignAct((id - 10) as usize),
+            20..=26 => {
+                if let View::AssignAct(slot) = self.view {
+                    if let Some(a) = ACTS.get((id - 20) as usize) {
+                        self.slots[slot] = *a;
+                        self.save_slots();
+                        self.note = format!("Platz {} belegt: {}", slot + 1, a.label());
+                    }
+                }
+                self.view = View::Quick;
+            }
+            ID_BACK => self.view = View::Quick,
+            B_HERE => {
+                let _ = self.add_here(None);
+            }
+            B_COORDS => {
+                self.coords = !self.coords;
+                self.save();
+                self.shown.clear();
+            }
+            L_LIST => self.sel = Some(row),
+            B_TOGGLE => {
+                if let Some(i) = self.sel {
+                    if let Some(w) = self.wps.get_mut(i as usize) {
+                        w.on = !w.on;
+                        self.save();
+                        self.shown.clear();
+                    }
+                }
+            }
+            B_DELETE => {
+                if let Some(i) = self.sel {
+                    if (i as usize) < self.wps.len() {
+                        self.wps.remove(i as usize);
+                        self.sel = None;
+                        self.save();
+                        self.shown.clear();
+                    }
+          
